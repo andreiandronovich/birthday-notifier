@@ -7,7 +7,7 @@ from aiogram import Bot, Dispatcher, Router
 from aiogram.enums import ChatMemberStatus, ChatType
 from aiogram.exceptions import TelegramConflictError, TelegramForbiddenError
 from aiogram.filters import Command, CommandStart
-from aiogram.types import ChatMemberUpdated, Message
+from aiogram.types import ChatMemberUpdated, LinkPreviewOptions, Message
 
 from app.access import Decision, evaluate_command, membership_action
 from app.calendar import local_now
@@ -140,7 +140,10 @@ async def _on_command(message: Message, command: str, sessionmaker, settings: Se
     if outcome.decision is Decision.SILENT:
         return
     if link:
-        await message.answer(login_link_text(link))
+        await message.answer(
+            login_link_text(link),
+            link_preview_options=LinkPreviewOptions(is_disabled=True),
+        )
         return
     if outcome.text:
         await message.answer(outcome.text)

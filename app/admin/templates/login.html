@@ -5,6 +5,12 @@
   {% if invalid %}
   <p class="error">Ссылка недействительна</p>
   <p>Откройте личный чат с ботом и снова отправьте /admin.</p>
+  {% elif token %}
+  <p>Ссылка действует 10 минут и открывается один раз.</p>
+  <form method="post" action="/login">
+    <input type="hidden" name="token" value="{{ token }}">
+    <button type="submit">Войти</button>
+  </form>
   {% else %}
   <p>Панель открывается одноразовой ссылкой. Напишите боту в личке команду /admin.</p>
   {% endif %}

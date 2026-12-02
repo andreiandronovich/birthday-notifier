@@ -23,6 +23,7 @@ from app.store import (
     apply_upsert,
     audit,
     consume_login_token,
+    login_token_usable,
     create_person,
     delete_import_preview,
     delete_person,
@@ -211,13 +212,24 @@ def _set_cookie(response: Response, request: Request, user_id: int) -> None:
 async def login_get(request: Request) -> Response:
     token = request.query_params.get("token", "")
     if not token:
-        return _page(request, "login.html", {"title": "Вход", "invalid": False})
+        return _page(request, "login.html", {"title": "Вход", "invalid": False, "token": ""})
+    async with request.app.state.sessionmaker() as session:
+        usable = await login_token_usable(session, token)
+    if not usable:
+        return _page(request, "login.html", {"title": "Вход", "invalid": True, "token": ""}, status_code=400)
+    return _page(request, "login.html", {"title": "Вход", "invalid": False, "token": token})
+
+
+@router.post("/login")
+async def login_post(request: Request) -> Response:
+    form = await request.form()
+    token = str(form.get("token") or "")
     async with transaction(request.app.state.sessionmaker) as session:
         user_id = await consume_login_token(session, token)
         if user_id is not None:
             await audit(session, user_id, "login", {})
     if user_id is None:
-        return _page(request, "login.html", {"title": "Вход", "invalid": True}, status_code=400)
+        return _page(request, "login.html", {"title": "Вход", "invalid": True, "token": ""}, status_code=400)
     response = _redirect("/")
     _set_cookie(response, request, user_id)
     return response

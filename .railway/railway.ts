@@ -3,7 +3,7 @@ import { defineRailway, github, postgres, preserve, project, service } from "rai
 export default defineRailway(() => {
   const db = postgres("Postgres");
   const web = service("birthday-notifier", {
-    source: github("auctor94/birthday-notifier", { branch: "main" }),
+    source: github("andreiandronovich/birthday-notifier", { branch: "main" }),
     healthcheck: "/health",
     healthcheckTimeout: 60,
     replicas: 1,

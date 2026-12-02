@@ -25,7 +25,10 @@ async def _login(app, client: AsyncClient, user_id: int = 111) -> None:
         token = await issue_login_token(session, user_id)
         await session.commit()
     assert token
-    response = await client.get(f"/login?token={token}", follow_redirects=False)
+    preview = await client.get(f"/login?token={token}")
+    assert preview.status_code == 200
+    assert "Войти" in preview.text
+    response = await client.post("/login", data={"token": token}, follow_redirects=False)
     assert response.status_code == 303
 
 
@@ -75,11 +78,16 @@ async def test_login_is_single_use_and_hides_people(app, client) -> None:
     async with app.state.sessionmaker() as session:
         token = await issue_login_token(session, 111)
         await session.commit()
-    first = await client.get(f"/login?token={token}", follow_redirects=True)
+    preview = await client.get(f"/login?token={token}")
+    assert preview.status_code == 200
+    assert "Войти" in preview.text
+    again = await client.get(f"/login?token={token}")
+    assert again.status_code == 200
+    first = await client.post("/login", data={"token": token}, follow_redirects=True)
     assert first.status_code == 200
     assert "Ближайшие дни" in first.text
     client.cookies.clear()
-    second = await client.get(f"/login?token={token}")
+    second = await client.post("/login", data={"token": token})
     assert second.status_code == 400
     assert "Ссылка недействительна" in second.text
     for person in load_json("birthdays.sample.json")["people"]:

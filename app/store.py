@@ -328,22 +328,26 @@ async def issue_login_token(session: AsyncSession, user_id: int, now: datetime |
     return token
 
 
-async def consume_login_token(session: AsyncSession, token: str, now: datetime | None = None) -> int | None:
+async def login_token_usable(session: AsyncSession, token: str, now: datetime | None = None) -> bool:
     moment = now or utcnow()
     row = await session.scalar(select(LoginToken).where(LoginToken.token_hash == hash_token(token)))
     if row is None or row.used_at is not None or as_utc(row.expires_at) <= moment:
-        return None
+        return False
     user = await session.get(AllowUser, row.telegram_user_id)
-    if user is None or user.role != "admin":
+    return user is not None and user.role == "admin"
+
+
+async def consume_login_token(session: AsyncSession, token: str, now: datetime | None = None) -> int | None:
+    moment = now or utcnow()
+    if not await login_token_usable(session, token, moment):
         return None
     result = await session.execute(
         update(LoginToken)
-        .where(LoginToken.id == row.id, LoginToken.used_at.is_(None))
+        .where(LoginToken.token_hash == hash_token(token), LoginToken.used_at.is_(None))
         .values(used_at=moment)
+        .returning(LoginToken.telegram_user_id)
     )
-    if result.rowcount != 1:
-        return None
-    return row.telegram_user_id
+    return result.scalar_one_or_none()
 
 
 async def record_denial(

@@ -697,15 +697,7 @@ async def access_page(request: Request) -> Response:
     admin = await _admin(request)
     if isinstance(admin, RedirectResponse):
         return admin
-    async with request.app.state.sessionmaker() as session:
-        users = await list_allow_users(session)
-        chats = await list_chats(session)
-        denials = await list_denials(session)
-    return _page(
-        request,
-        "access.html",
-        {"title": "Доступ", "admin": admin, "users": users, "chats": chats, "denials": denials, "error": ""},
-    )
+    return _page(request, "access.html", await _access_context(request, admin, ""))
 
 
 @router.post("/access/users")
@@ -838,14 +830,33 @@ async def _broadcast_context(request: Request, admin: Admin, error: str) -> dict
     }
 
 
-async def _access_error(request: Request, admin: Admin, error: str) -> HTMLResponse:
+async def _access_context(request: Request, admin: Admin, error: str) -> dict:
     async with request.app.state.sessionmaker() as session:
         users = await list_allow_users(session)
+        allowed = {user.telegram_user_id for user in users}
         chats = await list_chats(session)
         denials = await list_denials(session)
-    return _page(
-        request,
-        "access.html",
-        {"title": "Доступ", "admin": admin, "users": users, "chats": chats, "denials": denials, "error": error},
-        status_code=400,
-    )
+        started = [
+            {
+                "telegram_user_id": person.telegram_user_id,
+                "first_name": person.first_name or "",
+                "username": person.username or "",
+                "started_at": person.started_at,
+                "allowed": person.telegram_user_id in allowed,
+                "dm_available": person.dm_available,
+            }
+            for person in await list_bot_users(session)
+        ]
+    return {
+        "title": "Доступ",
+        "admin": admin,
+        "users": users,
+        "chats": chats,
+        "denials": denials,
+        "started": started,
+        "error": error,
+    }
+
+
+async def _access_error(request: Request, admin: Admin, error: str) -> HTMLResponse:
+    return _page(request, "access.html", await _access_context(request, admin, error), status_code=400)

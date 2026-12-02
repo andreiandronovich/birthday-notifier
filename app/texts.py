@@ -23,7 +23,21 @@ HELP = (
     "/upcoming — ближайшие 30 дней\n"
     "/help — эта справка"
 )
-START_PRIVATE = HELP + "\nТеперь я могу присылать вам сообщения от администратора."
+BUTTON_TODAY = "Сегодня"
+BUTTON_UPCOMING = "Ближайшие"
+BUTTON_HELP = "Справка"
+BUTTON_ADMIN = "Панель"
+BUTTON_COMMANDS = {
+    BUTTON_TODAY: "today",
+    BUTTON_UPCOMING: "upcoming",
+    BUTTON_HELP: "help",
+    BUTTON_ADMIN: "admin",
+}
+START_PRIVATE = (
+    HELP
+    + "\nВнизу кнопки «Сегодня», «Ближайшие» и «Справка».\n"
+    + "Теперь я могу присылать вам сообщения от администратора."
+)
 START_GROUP = "Чтобы получать личные сообщения, откройте диалог со мной и отправьте /start."
 ADMIN_ONLY = "Эта команда только для администраторов."
 ADMIN_GO_PRIVATE = "Ссылку для входа пришлю в личном чате. Откройте диалог со мной и отправьте /admin."
@@ -34,6 +48,12 @@ POLLING_CONFLICT = (
     "Бот уже опрашивает Telegram, getUpdates недоступен. "
     "Остановите запущенный процесс и повторите команду."
 )
+
+
+def command_for_button(text: str | None) -> str | None:
+    if text is None:
+        return None
+    return BUTTON_COMMANDS.get(text)
 
 
 def denial_text(user_id: int) -> str:

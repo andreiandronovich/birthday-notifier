@@ -126,6 +126,19 @@ async def test_csrf_blocks_person_create(app, client) -> None:
     assert after.text == before.text
 
 
+async def test_access_page_lists_people_who_pressed_start(app, client) -> None:
+    async with app.state.sessionmaker() as session:
+        await register_start(session, user_id=222, username="cousin", first_name="Cousin")
+        await session.commit()
+    await _login(app, client)
+    page = await client.get("/access")
+    assert page.status_code == 200
+    assert "Открыли бота" in page.text
+    assert "222" in page.text
+    assert "@cousin" in page.text
+    assert "в списке" in page.text
+
+
 async def test_last_admin_cannot_be_removed(app, client) -> None:
     await _login(app, client)
     page = await client.get("/access")

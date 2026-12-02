@@ -3,11 +3,18 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from aiogram import Bot, Dispatcher, Router
+from aiogram import Bot, Dispatcher, F, Router
 from aiogram.enums import ChatMemberStatus, ChatType
 from aiogram.exceptions import TelegramConflictError, TelegramForbiddenError
 from aiogram.filters import Command, CommandStart
-from aiogram.types import ChatMemberUpdated, LinkPreviewOptions, Message
+from aiogram.types import (
+    BotCommand,
+    ChatMemberUpdated,
+    KeyboardButton,
+    LinkPreviewOptions,
+    Message,
+    ReplyKeyboardMarkup,
+)
 
 from app.access import Decision, evaluate_command, membership_action
 from app.calendar import local_now
@@ -26,7 +33,17 @@ from app.store import (
     record_denial,
     register_start,
 )
-from app.texts import DigestLine, format_today, format_upcoming, login_link_text
+from app.texts import (
+    BUTTON_ADMIN,
+    BUTTON_HELP,
+    BUTTON_TODAY,
+    BUTTON_UPCOMING,
+    DigestLine,
+    command_for_button,
+    format_today,
+    format_upcoming,
+    login_link_text,
+)
 
 log = logging.getLogger("birthday.bot")
 JOINED = {ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR}
@@ -68,6 +85,13 @@ def build_dispatcher(sessionmaker, settings: Settings) -> Dispatcher:
     @router.message(Command("admin"))
     async def on_admin(message: Message) -> None:
         await _on_command(message, "admin", sessionmaker, settings)
+
+    @router.message(F.text)
+    async def on_button(message: Message) -> None:
+        command = command_for_button(message.text)
+        if command is None:
+            return
+        await _on_command(message, command, sessionmaker, settings)
 
     @router.my_chat_member()
     async def on_membership(event: ChatMemberUpdated) -> None:
@@ -137,16 +161,20 @@ async def _on_command(message: Message, command: str, sessionmaker, settings: Se
             token = await issue_login_token(session, user.id)
             if token:
                 link = f"{settings.app_base_url.rstrip('/')}/login?token={token}"
+        show_keyboard = chat_type == "private" and user.id in allowed
+        admin_keyboard = user.id in admins
     if outcome.decision is Decision.SILENT:
         return
+    markup = _private_keyboard(admin_keyboard) if show_keyboard else None
     if link:
         await message.answer(
             login_link_text(link),
             link_preview_options=LinkPreviewOptions(is_disabled=True),
+            reply_markup=markup,
         )
         return
     if outcome.text:
-        await message.answer(outcome.text)
+        await message.answer(outcome.text, reply_markup=markup)
 
 
 async def _on_membership(event: ChatMemberUpdated, sessionmaker) -> None:
@@ -174,7 +202,31 @@ async def _on_membership(event: ChatMemberUpdated, sessionmaker) -> None:
             log.error("chat notify failed: %s", type(exc).__name__)
 
 
+def _private_keyboard(is_admin: bool) -> ReplyKeyboardMarkup:
+    rows = [
+        [KeyboardButton(text=BUTTON_TODAY), KeyboardButton(text=BUTTON_UPCOMING)],
+        [KeyboardButton(text=BUTTON_HELP)],
+    ]
+    if is_admin:
+        rows.append([KeyboardButton(text=BUTTON_ADMIN)])
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, is_persistent=True)
+
+
+async def install_commands(bot: Bot) -> None:
+    try:
+        await bot.set_my_commands(
+            [
+                BotCommand(command="today", description="Кто сегодня"),
+                BotCommand(command="upcoming", description="Ближайшие 30 дней"),
+                BotCommand(command="help", description="Справка"),
+            ]
+        )
+    except Exception as exc:
+        log.error("commands setup failed: %s", type(exc).__name__)
+
+
 async def poll_forever(bot: Bot, dispatcher: Dispatcher, stop: asyncio.Event) -> None:
+    await install_commands(bot)
     delay = 2
     while not stop.is_set():
         try:

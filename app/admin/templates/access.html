@@ -56,6 +56,22 @@
   </form>
 </section>
 <section class="card">
+  <h2>Открыли бота</h2>
+  <p>Эти люди нажали /start. Ближайшие дни им видны после добавления в список выше.</p>
+  {% if started %}
+  <ul>
+    {% for item in started %}
+    <li>
+      {{ item.started_at }} · {{ item.telegram_user_id }}{% if item.first_name %} · {{ item.first_name }}{% endif %}{% if item.username %} · @{{ item.username }}{% endif %}
+      · {{ "в списке" if item.allowed else "ещё не в списке" }}{% if not item.dm_available %} · личка закрыта{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">Пока никто не нажал /start.</p>
+  {% endif %}
+</section>
+<section class="card">
   <h2>Отклонённые обращения</h2>
   {% if denials %}
   <ul>

@@ -7,7 +7,7 @@ import jsonschema
 from app.access import Decision, broadcast_user_ids, can_drop_admin, evaluate_command, membership_action
 from app.config import Settings
 from app.importer import parse_document
-from app.texts import denial_text
+from app.texts import command_for_button, denial_text
 from tests.conftest import ROOT, load_json
 
 
@@ -77,6 +77,14 @@ def test_invalid_file_is_rejected_without_drafts() -> None:
     assert len(result.errors) == 5
     assert any(error.startswith("Строка 1") for error in result.errors)
     assert any(error.startswith("Строка 4") for error in result.errors)
+
+
+def test_russian_buttons_map_to_commands() -> None:
+    assert command_for_button("Сегодня") == "today"
+    assert command_for_button("Ближайшие") == "upcoming"
+    assert command_for_button("Справка") == "help"
+    assert command_for_button("Панель") == "admin"
+    assert command_for_button("привет") is None
 
 
 def test_denial_hides_fixture_names() -> None:

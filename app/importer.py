@@ -9,7 +9,15 @@ from app.calendar import valid_birth
 MAX_IMPORT_BYTES = 1_048_576
 NAME_KEYS = ("name", "full_name", "fio", "фио")
 RELATION_KEYS = ("relation", "role", "relationship", "кто")
-DATE_KEYS = ("birthday", "birth_date", "date", "др")
+DATE_KEYS = ("birthday", "birth_date", "birthDate", "date", "др")
+RELATION_LABELS = {
+    "son": "сын",
+    "daughter": "дочь",
+    "father": "отец",
+    "mother": "мать",
+    "friend_male": "друг",
+    "friend_female": "подруга",
+}
 KNOWN_KEYS = {
     "id",
     "aliases",
@@ -20,6 +28,10 @@ KNOWN_KEYS = {
     "telegram_user_id",
     "active",
     "notes",
+    "note",
+    "firstName",
+    "lastName",
+    "relations",
     *NAME_KEYS,
     *RELATION_KEYS,
     *DATE_KEYS,
@@ -126,7 +138,7 @@ def _parse_row(row: object, index: int) -> tuple[PersonDraft | None, list[str], 
         return None, [f"Строка {index}: ожидался объект."], []
     ignored = [str(key) for key in row if key not in KNOWN_KEYS]
     errors: list[str] = []
-    name = _first_text(row, NAME_KEYS)
+    name = _person_name(row)
     if not name:
         errors.append(f"Строка {index}: нет имени.")
     day, month, year, date_error = _extract_date(row)
@@ -137,7 +149,9 @@ def _parse_row(row: object, index: int) -> tuple[PersonDraft | None, list[str], 
     aliases, alias_error, has_aliases = _aliases(row)
     if alias_error:
         errors.append(f"Строка {index}: {alias_error}")
-    relation, has_relation = _optional_text(row, RELATION_KEYS)
+    relation, has_relation, relation_error = _relation(row)
+    if relation_error:
+        errors.append(f"Строка {index}: {relation_error}")
     telegram, has_telegram, telegram_error = _telegram(row)
     if telegram_error:
         errors.append(f"Строка {index}: {telegram_error}")
@@ -172,6 +186,33 @@ def _parse_row(row: object, index: int) -> tuple[PersonDraft | None, list[str], 
         [],
         ignored,
     )
+
+
+def _person_name(row: dict[str, object]) -> str | None:
+    name = _first_text(row, NAME_KEYS)
+    if name:
+        return name
+    parts: list[str] = []
+    for key in ("firstName", "lastName"):
+        value = row.get(key)
+        if isinstance(value, str) and value.strip():
+            parts.append(" ".join(value.split()))
+    return " ".join(parts) or None
+
+
+def _relation(row: dict[str, object]) -> tuple[str | None, bool, str | None]:
+    text, has_text = _optional_text(row, RELATION_KEYS)
+    if has_text:
+        return text, True, None
+    if "relations" not in row:
+        return None, False, None
+    value = row["relations"]
+    if value is None or value == []:
+        return None, True, None
+    if not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
+        return None, True, "некорректные связи."
+    labels = [RELATION_LABELS.get(item.strip(), item.strip()) for item in value]
+    return ", ".join(labels), True, None
 
 
 def _first_text(row: dict[str, object], keys: tuple[str, ...]) -> str | None:
@@ -232,12 +273,14 @@ def _active(row: dict[str, object]) -> tuple[bool, bool, str | None]:
 
 
 def _notes(row: dict[str, object]) -> tuple[str, bool]:
-    if "notes" not in row:
-        return "", False
-    value = row["notes"]
-    if value is None:
-        return "", True
-    return str(value), True
+    for key in ("notes", "note"):
+        if key not in row:
+            continue
+        value = row[key]
+        if value is None:
+            return "", True
+        return str(value), True
+    return "", False
 
 
 def _extract_date(row: dict[str, object]) -> tuple[int | None, int | None, int | None, str | None]:

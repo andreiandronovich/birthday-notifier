@@ -50,6 +50,27 @@ def test_alt_shapes_drop_phone_and_keep_expected_people() -> None:
     assert not hasattr(by_name["Олег Лишний"], "phone")
 
 
+def test_camel_case_export_maps_names_dates_and_roles() -> None:
+    raw = (ROOT / "fixtures" / "birthdays.camel.json").read_bytes()
+    result = parse_document(raw)
+    rendered = json.dumps(
+        {"errors": result.errors, "ignored": result.ignored_keys, "warnings": result.warnings},
+        ensure_ascii=False,
+    )
+    assert result.errors == []
+    assert result.ignored_keys == ["gender", "createdAt", "updatedAt"]
+    assert "2020-01-01T00:00:00.000Z" not in rendered
+    by_name = {draft.name: draft for draft in result.drafts}
+    kirill = by_name["Кирилл Форматов"]
+    assert kirill.source_key == "camel-kirill"
+    assert kirill.day == 3 and kirill.month == 11 and kirill.year == 1988
+    assert kirill.relation == "отец"
+    assert kirill.notes == "только для панели"
+    larisa = by_name["Лариса Форматова"]
+    assert larisa.relation is None
+    assert larisa.day == 29 and larisa.month == 2 and larisa.year == 1996
+
+
 def test_invalid_file_is_rejected_without_drafts() -> None:
     result = parse_document((ROOT / "fixtures" / "birthdays.invalid.json").read_bytes())
     assert result.drafts == []

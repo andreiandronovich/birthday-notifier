@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Импорт</h1>
-<p>Канонический файл — объект с <code>version</code> и <code>people</code>. Подойдёт и список с полями <code>name</code>, <code>fio</code>, <code>birthday</code>. Незнакомые поля не сохраняются.</p>
+<p>Канонический файл — объект с <code>version</code> и <code>people</code>. Подойдёт и список с полями <code>name</code>, <code>fio</code>, <code>firstName</code>, <code>birthday</code>, <code>birthDate</code>. Незнакомые поля не сохраняются.</p>
 {% if errors %}
 <ul class="error">
   {% for item in errors %}<li>{{ item }}</li>{% endfor %}

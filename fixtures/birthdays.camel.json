@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "people": [
+    {
+      "id": "camel-kirill",
+      "firstName": "Кирилл",
+      "lastName": "Форматов",
+      "birthDate": "1988-11-03",
+      "gender": "male",
+      "relations": ["father"],
+      "note": "только для панели",
+      "createdAt": "2020-01-01T00:00:00.000Z",
+      "updatedAt": "2020-01-02T00:00:00.000Z"
+    },
+    {
+      "id": "camel-larisa",
+      "firstName": "Лариса",
+      "lastName": "Форматова",
+      "birthDate": "1996-02-29",
+      "gender": "female",
+      "relations": [],
+      "note": "",
+      "createdAt": "2020-01-01T00:00:00.000Z",
+      "updatedAt": "2020-01-02T00:00:00.000Z"
+    }
+  ]
+}

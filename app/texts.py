@@ -134,16 +134,24 @@ def format_today(lines: list[DigestLine]) -> str:
     return format_digest(today)
 
 
+def _upcoming_lines(lines: list[tuple[int, int, str, str | None, int | None]]) -> list[str]:
+    ordered = sorted(lines, key=lambda item: (item[0], item[1], item[2].casefold()))
+    return [
+        f"• {format_day_month(day, month)} — {person_bullet(name, relation, age)[2:]}"
+        for month, day, name, relation, age in ordered
+    ]
+
+
 def format_upcoming(lines: list[tuple[int, int, str, str | None, int | None]]) -> str:
     if not lines:
         return UPCOMING_EMPTY
-    ordered = sorted(lines, key=lambda item: (item[0], item[1], item[2].casefold()))
-    chunks = ["Ближайшие 30 дней"]
-    for month, day, name, relation, age in ordered:
-        chunks.append(
-            f"• {format_day_month(day, month)} — {person_bullet(name, relation, age)[2:]}"
-        )
-    return "\n".join(chunks)
+    return "\n".join(["Ближайшие 30 дней", *_upcoming_lines(lines)])
+
+
+def format_congratulate(lines: list[tuple[int, int, str, str | None, int | None]]) -> str:
+    if not lines:
+        return UPCOMING_EMPTY
+    return "\n".join(["Не забудьте поздравить следующих людей:", *_upcoming_lines(lines)])
 
 
 def split_for_telegram(text: str, limit: int = 4096) -> list[str]:

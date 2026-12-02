@@ -12,7 +12,7 @@ from app.clock import utcnow
 from app.delivery import MemorySender
 from app.importer import parse_document
 from app.main import create_app
-from app.models import AllowUser, AppSetting, BotUser, Person, SentReminder
+from app.models import AllowUser, BotUser, Person, SentReminder
 from app.reminders import run_reminder_tick
 from app.store import (
     add_allow_user,
@@ -314,12 +314,12 @@ async def test_settings_can_send_a_reminder_now(app, client) -> None:
     await _import_sample(app)
     app.state.sender = MemorySender()
     async with app.state.sessionmaker() as session:
-        settings_row = await session.get(AppSetting, 1)
-        settings_row.advance_days = [400]
+        for person in await session.scalars(select(Person)):
+            person.active = False
         await session.commit()
     await _login(app, client)
     page = await client.get("/settings")
-    assert "Отправить сейчас" in page.text
+    assert "Не забудьте поздравить следующих людей" in page.text
     empty = await client.post(
         "/settings/send",
         data={"csrf": _csrf(page.text), "chat_id": "-100500"},
@@ -329,13 +329,23 @@ async def test_settings_can_send_a_reminder_now(app, client) -> None:
     assert app.state.sender.messages == []
 
     async with app.state.sessionmaker() as session:
-        settings_row = await session.get(AppSetting, 1)
-        settings_row.advance_days = [7, 1, 0]
-        person = await session.scalar(select(Person).where(Person.name == "Анна Образцова"))
         today = local_now(utcnow(), "Europe/Minsk").date()
-        person.birth_month = today.month
-        person.birth_day = today.day
-        person.birth_year = today.year - 30
+        soon = today + timedelta(days=30)
+        later = today + timedelta(days=31)
+        anna = await session.scalar(select(Person).where(Person.name == "Анна Образцова"))
+        boris = await session.scalar(select(Person).where(Person.name == "Борис Тестов"))
+        vera = await session.scalar(select(Person).where(Person.name == "Вера Примерная"))
+        anna.active = True
+        anna.birth_month = today.month
+        anna.birth_day = today.day
+        anna.birth_year = today.year - 30
+        boris.active = True
+        boris.birth_month = soon.month
+        boris.birth_day = soon.day
+        boris.birth_year = None
+        vera.active = True
+        vera.birth_month = later.month
+        vera.birth_day = later.day
         await session.commit()
     page = await client.get("/settings")
     sent = await client.post(
@@ -345,16 +355,17 @@ async def test_settings_can_send_a_reminder_now(app, client) -> None:
     )
     assert "Напоминание отправлено" in sent.text
     assert len(app.state.sender.messages) == 1
+    text = app.state.sender.messages[0][1]
     assert app.state.sender.messages[0][0] == -100500
-    assert "Анна Образцова" in app.state.sender.messages[0][1]
-    assert NOTE not in app.state.sender.messages[0][1]
+    assert text.startswith("Не забудьте поздравить следующих людей:")
+    assert "Анна Образцова" in text
+    assert "Борис Тестов" in text
+    assert "Вера Примерная" not in text
+    assert "Егор Черновик" not in text
+    assert NOTE not in text
     async with app.state.sessionmaker() as session:
-        again = await run_reminder_tick(session, now=utcnow(), sender=app.state.sender)
-        await session.commit()
         rows = list(await session.scalars(select(SentReminder)))
-    assert again == []
-    assert len(app.state.sender.messages) == 1
-    assert rows and all(row.status == "sent" for row in rows)
+    assert rows == []
 
     page = await client.get("/settings")
     await client.post(
@@ -373,9 +384,6 @@ async def test_settings_can_send_a_reminder_now(app, client) -> None:
     )
     assert failed.status_code == 400
     assert "Не получилось отправить" in failed.text
-    async with app.state.sessionmaker() as session:
-        rows = list(await session.scalars(select(SentReminder)))
-    assert rows and all(row.status == "failed" for row in rows)
 
     page = await client.get("/settings")
     unknown = await client.post(

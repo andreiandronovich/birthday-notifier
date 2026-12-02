@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "people": [
+    {
+      "id": "sample-anna",
+      "name": "Анна Образцова",
+      "aliases": ["Аня"],
+      "relation": "сестра",
+      "day": 14,
+      "month": 3,
+      "year": 1992,
+      "telegram_user_id": null,
+      "active": true,
+      "notes": "Вымышленная запись для тестов."
+    },
+    {
+      "id": "sample-boris",
+      "name": "Борис Тестов",
+      "aliases": [],
+      "relation": "дядя",
+      "day": 2,
+      "month": 1,
+      "year": 1980,
+      "telegram_user_id": null,
+      "active": true,
+      "notes": ""
+    },
+    {
+      "id": "sample-vera",
+      "name": "Вера Примерная",
+      "aliases": ["Вера"],
+      "relation": "тётя",
+      "day": 29,
+      "month": 2,
+      "year": 2000,
+      "telegram_user_id": null,
+      "active": true,
+      "notes": "29 февраля. В невисокосный год напоминание приходится на 28 февраля."
+    },
+    {
+      "id": "sample-gleb",
+      "name": "Глеб Безгодов",
+      "aliases": [],
+      "relation": "племянник",
+      "day": 5,
+      "month": 7,
+      "year": null,
+      "telegram_user_id": null,
+      "active": true,
+      "notes": "Год неизвестен, возраст в сообщение не попадает."
+    },
+    {
+      "id": "sample-darya",
+      "name": "Дарья Выдумкина",
+      "aliases": ["Даша"],
+      "relation": "мама",
+      "day": 30,
+      "month": 12,
+      "year": 1968,
+      "telegram_user_id": null,
+      "active": true,
+      "notes": ""
+    },
+    {
+      "id": "sample-egor",
+      "name": "Егор Черновик",
+      "aliases": [],
+      "relation": "папа",
+      "day": 9,
+      "month": 5,
+      "year": 1965,
+      "telegram_user_id": null,
+      "active": false,
+      "notes": "Неактивен: в напоминания и команды не попадает, в админке виден."
+    },
+    {
+      "id": "sample-zhanna",
+      "name": "Жанна Образец",
+      "aliases": [],
+      "relation": "бабушка",
+      "day": 1,
+      "month": 9,
+      "year": 1944,
+      "telegram_user_id": null,
+      "active": true,
+      "notes": ""
+    },
+    {
+      "id": "sample-ignat",
+      "name": "Игнат Пустышкин",
+      "aliases": ["Игнаша"],
+      "relation": "двоюродный брат",
+      "day": 20,
+      "month": 8,
+      "year": 2010,
+      "telegram_user_id": null,
+      "active": true,
+      "notes": ""
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://birthday-notifier.local/schema/birthdays-v1.json",
+  "title": "Birthday Notifier import v1",
+  "description": "Канонический файл импорта. Реальные родственники в этот файл не записываются.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "people"],
+  "properties": {
+    "version": { "const": 1 },
+    "people": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/person" }
+    }
+  },
+  "$defs": {
+    "person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "day", "month"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "aliases": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "relation": { "type": ["string", "null"] },
+        "day": { "type": "integer", "minimum": 1, "maximum": 31 },
+        "month": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "year": {
+          "type": ["integer", "null"],
+          "minimum": 1900,
+          "maximum": 2100
+        },
+        "telegram_user_id": { "type": ["integer", "null"] },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}

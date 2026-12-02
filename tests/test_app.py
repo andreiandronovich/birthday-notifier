@@ -14,7 +14,16 @@ from app.importer import parse_document
 from app.main import create_app
 from app.models import AllowUser, AppSetting, BotUser, Person, SentReminder
 from app.reminders import run_reminder_tick
-from app.store import apply_upsert, get_settings, issue_login_token, list_people, people_for_window, register_start
+from app.store import (
+    add_allow_user,
+    apply_upsert,
+    get_settings,
+    issue_login_token,
+    list_people,
+    people_for_window,
+    record_denial,
+    register_start,
+)
 from app.texts import DigestLine, TODAY_EMPTY, format_today
 from tests.conftest import ROOT, load_json, make_settings
 
@@ -141,6 +150,20 @@ async def test_access_page_lists_people_who_pressed_start(app, client) -> None:
     assert "Cousin" in page.text
     assert "семья" in page.text
     assert "в списке" in page.text
+
+
+async def test_access_list_shows_username_saved_when_the_bot_was_opened(app, client) -> None:
+    async with app.state.sessionmaker() as session:
+        await record_denial(session, user_id=333, username="guest", first_name="Guest", chat_type="private")
+        await add_allow_user(session, 333, "member")
+        await session.commit()
+    await _login(app, client)
+    page = await client.get("/access")
+    assert page.status_code == 200
+    assert "333" in page.text
+    assert "@guest" in page.text
+    assert "Guest" in page.text
+    assert "username появится после /start" not in page.text.split("333", 1)[1].split("</li>", 1)[0]
 
 
 async def test_last_admin_cannot_be_removed(app, client) -> None:

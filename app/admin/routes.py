@@ -37,6 +37,7 @@ from app.store import (
     list_denials,
     list_people,
     load_broadcast_draft,
+    remembered_names,
     load_import_preview,
     people_for_window,
     plan_replace,
@@ -865,18 +866,18 @@ async def _access_context(request: Request, admin: Admin, error: str) -> dict:
     async with request.app.state.sessionmaker() as session:
         users = await list_allow_users(session)
         allowed = {user.telegram_user_id for user in users}
-        known = {person.telegram_user_id: person for person in await list_bot_users(session)}
+        known = await remembered_names(session)
         chats = await list_chats(session)
         denials = await list_denials(session)
         access_users = []
         for user in users:
-            profile = known.get(user.telegram_user_id)
+            username, first_name = known.get(user.telegram_user_id, ("", ""))
             access_users.append(
                 {
                     "telegram_user_id": user.telegram_user_id,
                     "role": user.role,
-                    "username": profile.username if profile and profile.username else "",
-                    "first_name": profile.first_name if profile and profile.first_name else "",
+                    "username": username,
+                    "first_name": first_name,
                 }
             )
         started = [

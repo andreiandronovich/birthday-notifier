@@ -398,6 +398,28 @@ async def register_start(
     row.dm_available = True
 
 
+async def remembered_names(session: AsyncSession) -> dict[int, tuple[str, str]]:
+    names: dict[int, tuple[str, str]] = {}
+    denials = await session.scalars(
+        select(AccessDenial).order_by(AccessDenial.created_at.asc(), AccessDenial.id.asc())
+    )
+    for row in denials:
+        username, first_name = names.get(row.telegram_user_id, ("", ""))
+        if row.username:
+            username = row.username
+        if row.first_name:
+            first_name = row.first_name
+        names[row.telegram_user_id] = (username, first_name)
+    for person in await list_bot_users(session):
+        username, first_name = names.get(person.telegram_user_id, ("", ""))
+        if person.username:
+            username = person.username
+        if person.first_name:
+            first_name = person.first_name
+        names[person.telegram_user_id] = (username, first_name)
+    return names
+
+
 async def list_denials(session: AsyncSession) -> list[AccessDenial]:
     rows = await session.scalars(select(AccessDenial).order_by(AccessDenial.created_at.desc()).limit(100))
     return list(rows)

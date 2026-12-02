@@ -100,7 +100,17 @@ def test_denial_hides_fixture_names() -> None:
     )
     assert outcome.decision is Decision.DENY
     assert outcome.record_denial
+    assert outcome.register_start is False
     assert outcome.text == denial_text(50)
+    private = evaluate_command(
+        command="start",
+        user_id=50,
+        chat_type="private",
+        user_allowed=False,
+        user_is_admin=False,
+        chat_allowed=False,
+    )
+    assert private.register_start is True
     for person in sample["people"]:
         assert person["name"] not in (outcome.text or "")
 

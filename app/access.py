@@ -92,7 +92,12 @@ def evaluate_command(
     if not private and not chat_allowed:
         return CommandOutcome(Decision.SILENT)
     if not user_allowed:
-        return CommandOutcome(Decision.DENY, denial_text(user_id), record_denial=True)
+        return CommandOutcome(
+            Decision.DENY,
+            denial_text(user_id),
+            record_denial=True,
+            register_start=private,
+        )
     if command == "start":
         if private:
             return CommandOutcome(Decision.ALLOW, START_PRIVATE, register_start=True)

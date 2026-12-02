@@ -136,6 +136,8 @@ async def test_access_page_lists_people_who_pressed_start(app, client) -> None:
     assert "Открыли бота" in page.text
     assert "222" in page.text
     assert "@cousin" in page.text
+    assert "Cousin" in page.text
+    assert "семья" in page.text
     assert "в списке" in page.text
 
 

@@ -8,7 +8,7 @@
   <ul class="access-list">
     {% for user in users %}
     <li>
-      <span>{{ user.telegram_user_id }} · {{ "администратор" if user.role == "admin" else "семья" }}</span>
+      <span>{{ user.telegram_user_id }}{% if user.first_name %} · {{ user.first_name }}{% endif %}{% if user.username %} · @{{ user.username }}{% endif %}{% if not user.username and not user.first_name %} · username появится после /start{% endif %} · {{ "администратор" if user.role == "admin" else "семья" }}</span>
       <form method="post" action="/access/users/{{ user.telegram_user_id }}/remove">
         <input type="hidden" name="csrf" value="{{ admin.csrf }}">
         <button class="ghost" type="submit">Убрать</button>

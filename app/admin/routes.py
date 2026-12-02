@@ -834,8 +834,20 @@ async def _access_context(request: Request, admin: Admin, error: str) -> dict:
     async with request.app.state.sessionmaker() as session:
         users = await list_allow_users(session)
         allowed = {user.telegram_user_id for user in users}
+        known = {person.telegram_user_id: person for person in await list_bot_users(session)}
         chats = await list_chats(session)
         denials = await list_denials(session)
+        access_users = []
+        for user in users:
+            profile = known.get(user.telegram_user_id)
+            access_users.append(
+                {
+                    "telegram_user_id": user.telegram_user_id,
+                    "role": user.role,
+                    "username": profile.username if profile and profile.username else "",
+                    "first_name": profile.first_name if profile and profile.first_name else "",
+                }
+            )
         started = [
             {
                 "telegram_user_id": person.telegram_user_id,
@@ -850,7 +862,7 @@ async def _access_context(request: Request, admin: Admin, error: str) -> dict:
     return {
         "title": "Доступ",
         "admin": admin,
-        "users": users,
+        "users": access_users,
         "chats": chats,
         "denials": denials,
         "started": started,

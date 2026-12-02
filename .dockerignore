@@ -1,0 +1,11 @@
+.venv
+.git
+private
+data
+**/__pycache__
+.env
+.env.*
+.DS_Store
+.pytest_cache
+*.egg-info
+.railway/.cac-migration.json

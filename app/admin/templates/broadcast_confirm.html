@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Отправить?</h1>
+<p>Чатов: {{ chat_count }}. Людей в личке: {{ user_count }}.</p>
+<blockquote class="card">{{ body }}</blockquote>
+<form method="post" action="/broadcast/confirm">
+  <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+  <input type="hidden" name="draft" value="{{ token }}">
+  <button type="submit">Отправить</button>
+  <a class="button ghost" href="/broadcast">Назад</a>
+</form>
+{% endblock %}

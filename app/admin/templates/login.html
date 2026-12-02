@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card narrow">
+  <h1>Вход</h1>
+  {% if invalid %}
+  <p class="error">Ссылка недействительна</p>
+  <p>Откройте личный чат с ботом и снова отправьте /admin.</p>
+  {% else %}
+  <p>Панель открывается одноразовой ссылкой. Напишите боту в личке команду /admin.</p>
+  {% endif %}
+</section>
+{% endblock %}

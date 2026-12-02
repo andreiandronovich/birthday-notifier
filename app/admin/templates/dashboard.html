@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Ближайшие дни</h1>
+<p class="muted">Сегодня по времени семьи: {{ today }}.</p>
+<section class="card">
+  <h2>30 дней</h2>
+  {% if upcoming %}
+  <ul class="people">
+    {% for item in upcoming %}
+    <li>
+      <span class="when">{{ item.when }}</span>
+      <span>{{ item.name }}{% if item.relation %}, {{ item.relation }}{% endif %}{% if item.age is not none %}. Исполняется {{ item.age }}{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">В ближайшие 30 дней дней рождения нет.</p>
+  {% endif %}
+</section>
+<section class="grid">
+  <article class="card">
+    <h2>Последние отправки</h2>
+    {% if sent %}
+    <ul>
+      {% for item in sent %}
+      <li>{{ item.when }} — {{ item.name }}, чат {{ item.chat_id }}</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">Напоминания ещё не отправлялись.</p>
+    {% endif %}
+  </article>
+  <article class="card">
+    <h2>Пропущенные сегодня</h2>
+    {% if missed %}
+    <ul>
+      {% for item in missed %}
+      <li>{{ item.name }}, чат {{ item.chat_id }}</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">Сегодня пропущенных нет.</p>
+    {% endif %}
+  </article>
+</section>
+{% endblock %}

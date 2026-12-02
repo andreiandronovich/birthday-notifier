@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row">
+  <h1>Люди</h1>
+  <a class="button" href="/people/new">Добавить</a>
+</div>
+{% if people %}
+<ul class="people cards">
+  {% for person in people %}
+  <li>
+    <a href="/people/{{ person.id }}">
+      <strong>{{ person.name }}</strong>
+      <span>{{ person.when }}{% if person.relation %} · {{ person.relation }}{% endif %}</span>
+    </a>
+    {% if not person.active %}<em>скрыт</em>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">Людей ещё нет. Добавьте запись или импортируйте JSON.</p>
+{% endif %}
+{% endblock %}

@@ -8,6 +8,8 @@ data/
 andranovich_birthdays.json
 **/*birthdays.private.json
 
+.DS_Store
+
 __pycache__/
 .venv/
 *.pyc

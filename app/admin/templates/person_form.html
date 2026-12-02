@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{% if person %}{{ person.name }}{% else %}Новый человек{% endif %}</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if form.age_warning %}<p class="warn">Год рождения выглядит необычно, возраст в напоминание не попадёт.</p>{% endif %}
+<form class="card stack" method="post">
+  <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+  <label>Имя <input name="name" required value="{{ form.name }}"></label>
+  <label>Другие написания <input name="aliases" value="{{ form.aliases }}" placeholder="через запятую"></label>
+  <label>Кто это <input name="relation" value="{{ form.relation }}"></label>
+  <div class="dates">
+    <label>День <input name="day" inputmode="numeric" required value="{{ form.day }}"></label>
+    <label>Месяц <input name="month" inputmode="numeric" required value="{{ form.month }}"></label>
+    <label>Год <input name="year" inputmode="numeric" value="{{ form.year }}"></label>
+  </div>
+  <label>Telegram ID <input name="telegram_user_id" inputmode="numeric" value="{{ form.telegram_user_id }}"></label>
+  <label class="check"><input type="checkbox" name="active" {% if form.active %}checked{% endif %}> Показывать в напоминаниях</label>
+  <label>Заметка, только для панели <textarea name="notes" rows="4">{{ form.notes }}</textarea></label>
+  <button type="submit">Сохранить</button>
+</form>
+{% if person %}
+<form class="card stack danger-zone" method="post" action="/people/{{ person.id }}/delete">
+  <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+  <h2>Удалить</h2>
+  <p>Введите имя ещё раз. Вместе с человеком исчезнет история его напоминаний.</p>
+  <label>Имя <input name="confirm_name" autocomplete="off"></label>
+  <button class="danger" type="submit">Удалить запись</button>
+</form>
+{% endif %}
+{% endblock %}

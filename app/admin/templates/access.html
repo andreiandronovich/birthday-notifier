@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Доступ</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<section class="card">
+  <h2>Люди</h2>
+  {% if users %}
+  <ul class="access-list">
+    {% for user in users %}
+    <li>
+      <span>{{ user.telegram_user_id }} · {{ "администратор" if user.role == "admin" else "семья" }}</span>
+      <form method="post" action="/access/users/{{ user.telegram_user_id }}/remove">
+        <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+        <button class="ghost" type="submit">Убрать</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">Список пуст.</p>
+  {% endif %}
+  <form class="stack inline" method="post" action="/access/users">
+    <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+    <label>Telegram ID <input name="telegram_user_id" inputmode="numeric" required></label>
+    <label>Роль
+      <select name="role">
+        <option value="member">семья</option>
+        <option value="admin">администратор</option>
+      </select>
+    </label>
+    <button type="submit">Добавить</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Чаты</h2>
+  {% if chats %}
+  <ul class="access-list">
+    {% for chat in chats %}
+    <li>
+      <span>{{ chat.title or "без названия" }} · {{ chat.chat_id }}{% if not chat.reminders_enabled %} · напоминания выключены{% endif %}</span>
+      <form method="post" action="/access/chats/{{ chat.chat_id }}/remove">
+        <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+        <button class="ghost" type="submit">Убрать</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">Чатов нет. Добавьте бота в семейный чат со своего аккаунта: id придёт в личку.</p>
+  {% endif %}
+  <form class="stack inline" method="post" action="/access/chats">
+    <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+    <label>ID чата <input name="chat_id" required></label>
+    <label>Название <input name="title"></label>
+    <button type="submit">Добавить</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Отклонённые обращения</h2>
+  {% if denials %}
+  <ul>
+    {% for item in denials %}
+    <li>{{ item.created_at }} · {{ item.telegram_user_id }}{% if item.first_name %} · {{ item.first_name }}{% endif %}{% if item.username %} · @{{ item.username }}{% endif %} · {{ item.chat_type }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">Отказов не было.</p>
+  {% endif %}
+</section>
+{% endblock %}

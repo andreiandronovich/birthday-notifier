@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Импорт</h1>
+<p>Канонический файл — объект с <code>version</code> и <code>people</code>. Подойдёт и список с полями <code>name</code>, <code>fio</code>, <code>birthday</code>. Незнакомые поля не сохраняются.</p>
+{% if errors %}
+<ul class="error">
+  {% for item in errors %}<li>{{ item }}</li>{% endfor %}
+</ul>
+{% endif %}
+{% if ignored %}<p>Пропущенные поля: {{ ignored | join(", ") }}.</p>{% endif %}
+{% if warnings %}
+<ul>{% for item in warnings %}<li>{{ item }}</li>{% endfor %}</ul>
+{% endif %}
+<form class="card stack" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+  <label>Файл JSON <input type="file" name="file" accept="application/json,.json" required></label>
+  <label class="check"><input type="radio" name="mode" value="upsert" checked> Добавить и обновить</label>
+  <label class="check"><input type="radio" name="mode" value="replace"> Заменить список</label>
+  <button type="submit">Проверить и загрузить</button>
+</form>
+{% endblock %}

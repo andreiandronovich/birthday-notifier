@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Журнал</h1>
+{% if rows %}
+<ul class="journal">
+  {% for row in rows %}
+  <li>
+    <time>{{ row.created_at }}</time>
+    <strong>{{ row.action }}</strong>
+    <span>{% if row.actor_telegram_id %}id {{ row.actor_telegram_id }}{% endif %}</span>
+    {% if row.meta %}<code>{{ row.meta }}</code>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">Журнал пуст.</p>
+{% endif %}
+{% endblock %}

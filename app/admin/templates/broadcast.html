@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Сообщение</h1>
+<p>Текст уходит как есть, без разметки. Получатель в личке — только тот, кто нажал /start и остаётся в списке доступа.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form class="card stack" method="post">
+  <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+  <label>Текст <textarea name="body" rows="6" maxlength="4096" required></textarea></label>
+  <fieldset>
+    <legend>Чаты</legend>
+    {% if chats %}
+      {% for chat in chats %}
+      <label class="check"><input type="checkbox" name="chat_id" value="{{ chat.chat_id }}"> {{ chat.title or "без названия" }} · {{ chat.chat_id }}</label>
+      {% endfor %}
+    {% else %}
+    <p class="empty">Разрешённых чатов нет.</p>
+    {% endif %}
+  </fieldset>
+  <fieldset>
+    <legend>Люди</legend>
+    {% if users %}
+      {% for user in users %}
+      <label class="check"><input type="checkbox" name="user_id" value="{{ user.telegram_user_id }}"> {{ user.first_name or "без имени" }}{% if user.username %} · @{{ user.username }}{% endif %} · {{ user.telegram_user_id }}</label>
+      {% endfor %}
+    {% else %}
+    <p class="empty">Пока никто из списка не открыл бота.</p>
+    {% endif %}
+  </fieldset>
+  <button type="submit">Проверить</button>
+</form>
+<section class="card">
+  <h2>Прошлые сообщения</h2>
+  {% if history %}
+  <ul>
+    {% for item in history %}
+    <li><time>{{ item.created_at }}</time> {{ item.body }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">Рассылок ещё не было.</p>
+  {% endif %}
+</section>
+{% endblock %}

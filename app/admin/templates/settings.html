@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Напоминания</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form class="card stack" method="post">
+  <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+  <label>Часовой пояс <input name="timezone" value="{{ settings.timezone }}"></label>
+  <div class="dates">
+    <label>Время отправки <input name="reminder_time" value="{{ settings.reminder_time }}"></label>
+    <label>Догонять до <input name="catchup_until" value="{{ settings.catchup_until }}"></label>
+  </div>
+  <label>За сколько дней писать <input name="advance_days" value="{{ settings.advance_days | join(', ') }}"></label>
+  <label class="check"><input type="checkbox" name="include_age" {% if settings.include_age %}checked{% endif %}> Писать возраст</label>
+  <fieldset>
+    <legend>Чаты, куда отправлять</legend>
+    {% if chats %}
+      {% for chat in chats %}
+      <label class="check">
+        <input type="checkbox" name="chat_enabled" value="{{ chat.chat_id }}" {% if chat.reminders_enabled %}checked{% endif %}>
+        {{ chat.title or "без названия" }} · {{ chat.chat_id }}
+      </label>
+      {% endfor %}
+    {% else %}
+    <p class="empty">Чатов ещё нет. Добавьте id на странице доступа.</p>
+    {% endif %}
+  </fieldset>
+  <button type="submit">Сохранить</button>
+</form>
+{% endblock %}

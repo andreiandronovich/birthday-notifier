@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Замена списка</h1>
+<p>Люди, которых нет в файле, будут скрыты из напоминаний. Записи и заметки останутся, пока вы не удалите их отдельно.</p>
+{% if ignored %}<p>Пропущенные поля: {{ ignored | join(", ") }}.</p>{% endif %}
+<div class="grid">
+  <article class="card">
+    <h2>Добавим</h2>
+    {% if plan.added %}<ul>{% for name in plan.added %}<li>{{ name }}</li>{% endfor %}</ul>{% else %}<p class="empty">Никого.</p>{% endif %}
+  </article>
+  <article class="card">
+    <h2>Обновим</h2>
+    {% if plan.updated %}<ul>{% for name in plan.updated %}<li>{{ name }}</li>{% endfor %}</ul>{% else %}<p class="empty">Никого.</p>{% endif %}
+  </article>
+  <article class="card">
+    <h2>Скроем</h2>
+    {% if plan.deactivated %}<ul>{% for name in plan.deactivated %}<li>{{ name }}</li>{% endfor %}</ul>{% else %}<p class="empty">Никого.</p>{% endif %}
+  </article>
+</div>
+<form method="post" action="/import/confirm">
+  <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+  <input type="hidden" name="preview" value="{{ token }}">
+  <button type="submit">Подтвердить замену</button>
+  <a class="button ghost" href="/import">Отмена</a>
+</form>
+{% endblock %}

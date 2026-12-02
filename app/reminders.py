@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import select, text
@@ -112,6 +113,95 @@ async def _tick(session: AsyncSession, *, now: datetime, sender: MessageSender) 
         sent.append((chat.chat_id, body))
         log.info("reminder_sent chat_id=%s people=%s", chat.chat_id, len(claimed))
     return sent
+
+
+@dataclass(frozen=True)
+class ManualReminder:
+    status: str
+    people: int = 0
+
+
+async def send_reminder_now(
+    session: AsyncSession,
+    *,
+    chat_id: int,
+    now: datetime,
+    sender: MessageSender,
+) -> ManualReminder:
+    connection = await session.connection()
+    if connection.dialect.name == "postgresql":
+        await connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": LOCK_KEY})
+        try:
+            return await _send_now(session, chat_id=chat_id, now=now, sender=sender)
+        finally:
+            await connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": LOCK_KEY})
+    return await _send_now(session, chat_id=chat_id, now=now, sender=sender)
+
+
+async def _send_now(
+    session: AsyncSession,
+    *,
+    chat_id: int,
+    now: datetime,
+    sender: MessageSender,
+) -> ManualReminder:
+    settings = await session.get(AppSetting, 1)
+    chat = await session.get(AllowChat, chat_id)
+    if settings is None or chat is None:
+        return ManualReminder("unknown")
+    today = local_now(now, settings.timezone).date()
+    milestones = {int(day) for day in settings.advance_days}
+    people = list(await session.scalars(select(Person).where(Person.active.is_(True))))
+    due = []
+    for person in people:
+        occasion = next_occasion(today, person.birth_month, person.birth_day)
+        delta = (occasion - today).days
+        if delta not in milestones:
+            continue
+        due.append((person, occasion, delta, age_for_message(occasion, person.birth_year, settings.include_age)))
+    if not due:
+        return ManualReminder("empty")
+    claimed: list[tuple[Person, SentReminder, DigestLine]] = []
+    for person, occasion, delta, age in due:
+        row = await session.scalar(
+            select(SentReminder).where(
+                SentReminder.person_id == person.id,
+                SentReminder.occasion_date == occasion,
+                SentReminder.milestone_days == delta,
+                SentReminder.chat_id == chat.chat_id,
+            )
+        )
+        if row is None:
+            row = SentReminder(
+                person_id=person.id,
+                occasion_date=occasion,
+                milestone_days=delta,
+                chat_id=chat.chat_id,
+                status="sending",
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(row)
+        else:
+            row.status = "sending"
+            row.updated_at = now
+        claimed.append((person, row, DigestLine(name=person.name, relation=person.relation, milestone=delta, age=age)))
+    await session.flush()
+    body = format_digest([line for _, _, line in claimed])
+    try:
+        for part in split_for_telegram(body):
+            await sender.send_message(chat.chat_id, part)
+    except Exception as exc:
+        log.error("manual reminder failed: %s", type(exc).__name__)
+        for _, row, _ in claimed:
+            row.status = "failed"
+            row.updated_at = utcnow()
+        return ManualReminder("failed", len(claimed))
+    for _, row, _ in claimed:
+        row.status = "sent"
+        row.updated_at = utcnow()
+    log.info("reminder_sent_now chat_id=%s people=%s", chat.chat_id, len(claimed))
+    return ManualReminder("sent", len(claimed))
 
 
 def _can_send(row: SentReminder | None, now: datetime) -> bool:

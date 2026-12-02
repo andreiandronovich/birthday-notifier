@@ -49,12 +49,15 @@ from app.store import (
     update_person,
     user_record,
 )
+from app.reminders import send_reminder_now
 from app.texts import format_day_month
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 FLASH = {
     "saved": "Сохранено.",
+    "sent_now": "Напоминание отправлено.",
+    "empty_now": "В эти дни дней рождения нет, сообщение не отправлялось.",
     "imported": "Импорт выполнен.",
     "sent": "Сообщение отправлено.",
     "deleted": "Запись удалена.",
@@ -588,6 +591,34 @@ async def settings_save(request: Request) -> Response:
             await set_chat_reminders(session, chat.chat_id, chat.chat_id in enabled)
         await audit(session, admin.user_id, "settings", {})
     return _redirect("/settings", "saved")
+
+
+@router.post("/settings/send")
+async def settings_send_now(request: Request) -> Response:
+    parsed = await _form_admin(request)
+    if not isinstance(parsed, tuple):
+        return parsed
+    admin, data = parsed
+    raw = str(data.get("chat_id") or "").strip()
+    if not raw.lstrip("-").isdigit():
+        return await _settings_error(request, admin, "Выберите чат.")
+    chat_id = int(raw)
+    async with transaction(request.app.state.sessionmaker) as session:
+        result = await send_reminder_now(
+            session,
+            chat_id=chat_id,
+            now=utcnow(),
+            sender=request.app.state.sender,
+        )
+        if result.status == "sent":
+            await audit(session, admin.user_id, "reminder_now", {"chat_id": chat_id, "people": result.people})
+    if result.status == "sent":
+        return _redirect("/settings", "sent_now")
+    if result.status == "empty":
+        return _redirect("/settings", "empty_now")
+    if result.status == "unknown":
+        return await _settings_error(request, admin, "Этот чат не в списке доступа.")
+    return await _settings_error(request, admin, "Не получилось отправить. Проверьте, что бот всё ещё в этом чате.")
 
 
 @router.get("/broadcast", response_class=HTMLResponse)

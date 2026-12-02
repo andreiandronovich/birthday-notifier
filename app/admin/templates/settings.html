@@ -26,4 +26,23 @@
   </fieldset>
   <button type="submit">Сохранить</button>
 </form>
+<section class="card stack">
+  <h2>Отправить сейчас</h2>
+  <p>Выберите чат. Бот сразу пришлёт напоминание по горизонтам выше: сегодня, завтра и остальные выбранные дни. Время отправки для этой кнопки не важно. Повторное нажатие отправит сообщение ещё раз.</p>
+  {% if chats %}
+  <form method="post" action="/settings/send">
+    <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+    <label>Чат
+      <select name="chat_id" required>
+        {% for chat in chats %}
+        <option value="{{ chat.chat_id }}">{{ chat.title or "без названия" }} · {{ chat.chat_id }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Отправить напоминание</button>
+  </form>
+  {% else %}
+  <p class="empty">Чатов ещё нет. Добавьте id на странице доступа.</p>
+  {% endif %}
+</section>
 {% endblock %}

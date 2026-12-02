@@ -7,10 +7,12 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from app.calendar import local_now
+from app.clock import utcnow
 from app.delivery import MemorySender
 from app.importer import parse_document
 from app.main import create_app
-from app.models import AllowUser, BotUser, Person, SentReminder
+from app.models import AllowUser, AppSetting, BotUser, Person, SentReminder
 from app.reminders import run_reminder_tick
 from app.store import apply_upsert, get_settings, issue_login_token, list_people, people_for_window, register_start
 from app.texts import DigestLine, TODAY_EMPTY, format_today
@@ -283,6 +285,88 @@ async def test_reminders_follow_the_calendar(app) -> None:
         )
     assert today_text == TODAY_EMPTY
     assert "Егор Черновик" not in today_text
+
+
+async def test_settings_can_send_a_reminder_now(app, client) -> None:
+    await _import_sample(app)
+    app.state.sender = MemorySender()
+    async with app.state.sessionmaker() as session:
+        settings_row = await session.get(AppSetting, 1)
+        settings_row.advance_days = [400]
+        await session.commit()
+    await _login(app, client)
+    page = await client.get("/settings")
+    assert "Отправить сейчас" in page.text
+    empty = await client.post(
+        "/settings/send",
+        data={"csrf": _csrf(page.text), "chat_id": "-100500"},
+        follow_redirects=True,
+    )
+    assert "сообщение не отправлялось" in empty.text
+    assert app.state.sender.messages == []
+
+    async with app.state.sessionmaker() as session:
+        settings_row = await session.get(AppSetting, 1)
+        settings_row.advance_days = [7, 1, 0]
+        person = await session.scalar(select(Person).where(Person.name == "Анна Образцова"))
+        today = local_now(utcnow(), "Europe/Minsk").date()
+        person.birth_month = today.month
+        person.birth_day = today.day
+        person.birth_year = today.year - 30
+        await session.commit()
+    page = await client.get("/settings")
+    sent = await client.post(
+        "/settings/send",
+        data={"csrf": _csrf(page.text), "chat_id": "-100500"},
+        follow_redirects=True,
+    )
+    assert "Напоминание отправлено" in sent.text
+    assert len(app.state.sender.messages) == 1
+    assert app.state.sender.messages[0][0] == -100500
+    assert "Анна Образцова" in app.state.sender.messages[0][1]
+    assert NOTE not in app.state.sender.messages[0][1]
+    async with app.state.sessionmaker() as session:
+        again = await run_reminder_tick(session, now=utcnow(), sender=app.state.sender)
+        await session.commit()
+        rows = list(await session.scalars(select(SentReminder)))
+    assert again == []
+    assert len(app.state.sender.messages) == 1
+    assert rows and all(row.status == "sent" for row in rows)
+
+    page = await client.get("/settings")
+    await client.post(
+        "/settings/send",
+        data={"csrf": _csrf(page.text), "chat_id": "-100500"},
+        follow_redirects=True,
+    )
+    assert len(app.state.sender.messages) == 2
+
+    app.state.sender = _FailingSender()
+    page = await client.get("/settings")
+    failed = await client.post(
+        "/settings/send",
+        data={"csrf": _csrf(page.text), "chat_id": "-100500"},
+        follow_redirects=True,
+    )
+    assert failed.status_code == 400
+    assert "Не получилось отправить" in failed.text
+    async with app.state.sessionmaker() as session:
+        rows = list(await session.scalars(select(SentReminder)))
+    assert rows and all(row.status == "failed" for row in rows)
+
+    page = await client.get("/settings")
+    unknown = await client.post(
+        "/settings/send",
+        data={"csrf": _csrf(page.text), "chat_id": "999"},
+        follow_redirects=True,
+    )
+    assert unknown.status_code == 400
+    assert "не в списке доступа" in unknown.text
+
+
+class _FailingSender:
+    async def send_message(self, chat_id: int, text: str) -> None:
+        raise RuntimeError("down")
 
 
 def test_alembic_upgrade_on_sqlite(tmp_path, monkeypatch) -> None:

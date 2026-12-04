@@ -19,6 +19,7 @@ export default defineRailway(() => {
       DEFAULT_TIMEZONE: "Europe/Minsk",
       DEFAULT_REMINDER_TIME: "09:00",
       DEFAULT_CATCHUP_UNTIL: "21:00",
+      OPENAI_API_KEY: preserve(),
     },
   });
 

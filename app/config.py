@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     default_timezone: str = Field(default="Europe/Minsk", alias="DEFAULT_TIMEZONE")
     default_reminder_time: str = Field(default="09:00", alias="DEFAULT_REMINDER_TIME")
     default_catchup_until: str = Field(default="21:00", alias="DEFAULT_CATCHUP_UNTIL")
+    openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
+    openai_model: str = Field(default="gpt-6-luna", alias="OPENAI_MODEL")
     auto_create_schema: bool = False
 
     @field_validator(
@@ -67,6 +69,16 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_db(cls, value: str) -> str:
         return normalize_database_url(value.strip())
+
+    @field_validator("openai_api_key", "openai_model")
+    @classmethod
+    def _strip_openai(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("openai_model")
+    @classmethod
+    def _default_model(cls, value: str) -> str:
+        return value or "gpt-6-luna"
 
     @property
     def cookie_secure(self) -> bool:

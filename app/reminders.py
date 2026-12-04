@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.calendar import age_for_message, local_now, next_occasion, within_send_window
 from app.clock import as_utc, utcnow
 from app.delivery import MessageSender
+from app.greetings import Greeter, GreetingSubject, attach_aside
 from app.models import AllowChat, AppSetting, Person, SentReminder
 from app.store import people_for_window
 from app.texts import DigestLine, format_congratulate, format_digest, split_for_telegram
@@ -24,18 +25,25 @@ async def run_reminder_tick(
     *,
     now: datetime,
     sender: MessageSender,
+    greeter: Greeter | None = None,
 ) -> list[tuple[int, str]]:
     connection = await session.connection()
     if connection.dialect.name == "postgresql":
         await connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": LOCK_KEY})
         try:
-            return await _tick(session, now=now, sender=sender)
+            return await _tick(session, now=now, sender=sender, greeter=greeter)
         finally:
             await connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": LOCK_KEY})
-    return await _tick(session, now=now, sender=sender)
+    return await _tick(session, now=now, sender=sender, greeter=greeter)
 
 
-async def _tick(session: AsyncSession, *, now: datetime, sender: MessageSender) -> list[tuple[int, str]]:
+async def _tick(
+    session: AsyncSession,
+    *,
+    now: datetime,
+    sender: MessageSender,
+    greeter: Greeter | None = None,
+) -> list[tuple[int, str]]:
     settings = await session.get(AppSetting, 1)
     if settings is None:
         return []
@@ -98,7 +106,11 @@ async def _tick(session: AsyncSession, *, now: datetime, sender: MessageSender) 
         if window == "miss" or not claimed:
             continue
         await session.flush()
-        body = format_digest([line for _, _, line in claimed])
+        body = await attach_aside(
+            format_digest([line for _, _, line in claimed]),
+            greeter,
+            [_subject(person, line.age, line.milestone) for person, _, line in claimed],
+        )
         try:
             for part in split_for_telegram(body):
                 await sender.send_message(chat.chat_id, part)
@@ -128,6 +140,7 @@ async def send_reminder_now(
     chat_id: int,
     now: datetime,
     sender: MessageSender,
+    greeter: Greeter | None = None,
 ) -> ManualReminder:
     settings = await session.get(AppSetting, 1)
     chat = await session.get(AllowChat, chat_id)
@@ -138,11 +151,18 @@ async def send_reminder_now(
     rows = people_for_window(people, today, settings.include_age, 30, None)
     if not rows:
         return ManualReminder("empty")
-    body = format_congratulate(
+    body = await attach_aside(
+        format_congratulate(
+            [
+                (row["occasion"].month, row["occasion"].day, row["person"].name, row["person"].relation, row["age"])
+                for row in rows
+            ]
+        ),
+        greeter,
         [
-            (row["occasion"].month, row["occasion"].day, row["person"].name, row["person"].relation, row["age"])
+            _subject(row["person"], row["age"], row["delta"])
             for row in rows
-        ]
+        ],
     )
     try:
         for part in split_for_telegram(body):
@@ -152,6 +172,17 @@ async def send_reminder_now(
         return ManualReminder("failed", len(rows))
     log.info("reminder_sent_now chat_id=%s people=%s", chat.chat_id, len(rows))
     return ManualReminder("sent", len(rows))
+
+
+def _subject(person: Person, age: int | None, days_until: int) -> GreetingSubject:
+    return GreetingSubject(
+        name=person.name,
+        relation=person.relation,
+        day=person.birth_day,
+        month=person.birth_month,
+        age=age,
+        days_until=days_until,
+    )
 
 
 def _can_send(row: SentReminder | None, now: datetime) -> bool:

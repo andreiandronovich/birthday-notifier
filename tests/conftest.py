@@ -29,6 +29,7 @@ def make_settings(tmp_path: Path, **overrides) -> Settings:
         "default_timezone": "Europe/Minsk",
         "default_reminder_time": "09:00",
         "default_catchup_until": "21:00",
+        "openai_api_key": "",
         "auto_create_schema": True,
     }
     values.update(overrides)

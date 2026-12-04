@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Playground</h1>
+<p>Короткое поздравление для человека из списка. Текст можно поправить и отправить в чат или человеку, который уже нажал /start.</p>
+{% if not configured %}
+<p class="warn">Ключ не задан. Добавьте OPENAI_API_KEY в переменные сервиса. Напоминания без него уходят как раньше.</p>
+{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if notice %}<p class="flash">{{ notice }}</p>{% endif %}
+<form class="card stack" method="post" action="/playground">
+  <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+  <label>Человек
+    <select name="person_id" required>
+      <option value="" disabled {% if not person_id %}selected{% endif %}>Выберите человека</option>
+      {% for person in people %}
+      <option value="{{ person.id }}" {% if person_id == person.id %}selected{% endif %}>{{ person.name }}{% if person.relation %}, {{ person.relation }}{% endif %}{% if not person.active %} · неактивен{% endif %}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% if people %}
+  <button type="submit">Сгенерировать поздравление</button>
+  {% else %}
+  <p class="empty">В списке никого нет.</p>
+  {% endif %}
+</form>
+{% if body %}
+<section class="card stack">
+  <h2>Результат</h2>
+  <form class="stack" method="post" action="/playground/send">
+    <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+    <input type="hidden" name="person_id" value="{{ person_id or '' }}">
+    <label>Текст <textarea name="body" rows="6" maxlength="4096" required>{{ body }}</textarea></label>
+    {% if chats or users %}
+    <label>Куда отправить
+      <select name="target" required>
+        {% if chats %}
+        <optgroup label="Чаты">
+          {% for chat in chats %}
+          <option value="chat:{{ chat.chat_id }}">{{ chat.title or "без названия" }} · {{ chat.chat_id }}</option>
+          {% endfor %}
+        </optgroup>
+        {% endif %}
+        {% if users %}
+        <optgroup label="Люди">
+          {% for user in users %}
+          <option value="user:{{ user.telegram_user_id }}">{{ user.first_name or "без имени" }}{% if user.username %} · @{{ user.username }}{% endif %} · {{ user.telegram_user_id }}</option>
+          {% endfor %}
+        </optgroup>
+        {% endif %}
+      </select>
+    </label>
+    <button type="submit">Отправить</button>
+    {% else %}
+    <p class="empty">Чатов и людей с /start ещё нет. Добавьте чат на странице доступа.</p>
+    {% endif %}
+  </form>
+</section>
+{% endif %}
+{% endblock %}

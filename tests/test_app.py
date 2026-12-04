@@ -12,7 +12,8 @@ from app.clock import utcnow
 from app.delivery import MemorySender
 from app.importer import parse_document
 from app.main import create_app
-from app.models import AllowUser, BotUser, Person, SentReminder
+from app.greetings import GreetingSubject
+from app.models import AllowUser, AuditLog, BotUser, Person, SentReminder
 from app.reminders import run_reminder_tick
 from app.store import (
     add_allow_user,
@@ -308,6 +309,166 @@ async def test_reminders_follow_the_calendar(app) -> None:
         )
     assert today_text == TODAY_EMPTY
     assert "Егор Черновик" not in today_text
+
+
+class _ScriptedGreeter:
+    def __init__(self, *, fail: bool = False) -> None:
+        self.fail = fail
+        self.subjects: list[GreetingSubject] = []
+
+    async def greeting(self, person: GreetingSubject) -> str:
+        self.subjects.append(person)
+        if self.fail:
+            raise RuntimeError("down")
+        return f"С днём рождения, {person.name}!"
+
+    async def aside(self, people: list[GreetingSubject]) -> str:
+        if self.fail:
+            raise RuntimeError("down")
+        return "Пусть торт будет больше планов на год."
+
+
+async def test_reminder_adds_a_funny_line_and_still_sends_if_the_model_fails(app) -> None:
+    await _import_sample(app)
+    sender = MemorySender()
+    broken = _ScriptedGreeter(fail=True)
+    async with app.state.sessionmaker() as session:
+        failed = await run_reminder_tick(
+            session,
+            now=datetime(2026, 3, 7, 7, 0, tzinfo=UTC),
+            sender=sender,
+            greeter=broken,
+        )
+        await session.commit()
+    assert failed
+    assert "Через 7 дней" in failed[0][1]
+    assert "Пусть торт" not in failed[0][1]
+
+    sender.messages.clear()
+    async with app.state.sessionmaker() as session:
+        sent = await run_reminder_tick(
+            session,
+            now=datetime(2026, 3, 14, 7, 0, tzinfo=UTC),
+            sender=sender,
+            greeter=_ScriptedGreeter(),
+        )
+        await session.commit()
+    assert "Анна Образцова" in sent[0][1]
+    assert sent[0][1].endswith("Пусть торт будет больше планов на год.")
+
+
+async def test_playground_generates_a_greeting_and_sends_it(app, client) -> None:
+    await _import_sample(app)
+    app.state.sender = MemorySender(blocked={222})
+    closed = await client.get("/playground", follow_redirects=False)
+    assert closed.status_code == 303
+    await _login(app, client)
+    async with app.state.sessionmaker() as session:
+        anna = await session.scalar(select(Person).where(Person.name == "Анна Образцова"))
+        assert anna is not None
+        anna.notes = "секретная заметка"
+        relation = anna.relation
+        await register_start(session, user_id=111, username="owner", first_name="Owner")
+        await register_start(session, user_id=222, username="cousin", first_name="Cousin")
+        await session.commit()
+        person_id = anna.id
+    page = await client.get("/playground")
+    assert "Playground" in page.text
+    assert "Анна Образцова" in page.text
+    assert "OPENAI_API_KEY" in page.text
+    missing = await client.post("/playground", data={"csrf": _csrf(page.text), "person_id": str(person_id)})
+    assert missing.status_code == 400
+    assert "OPENAI_API_KEY" in missing.text
+    assert app.state.sender.messages == []
+
+    greeter = _ScriptedGreeter()
+    app.state.greeter = greeter
+    page = await client.get("/playground")
+    generated = await client.post("/playground", data={"csrf": _csrf(page.text), "person_id": str(person_id)})
+    assert generated.status_code == 200
+    assert "С днём рождения, Анна Образцова!" in generated.text
+    assert "секретная заметка" not in generated.text
+    assert greeter.subjects[0].name == "Анна Образцова"
+    assert greeter.subjects[0].relation == relation
+    sent = await client.post(
+        "/playground/send",
+        data={
+            "csrf": _csrf(generated.text),
+            "person_id": str(person_id),
+            "body": "С днём рождения, Анна Образцова!",
+            "target": "chat:-100500",
+        },
+    )
+    assert "Поздравление отправлено" in sent.text
+    assert app.state.sender.messages == [(-100500, "С днём рождения, Анна Образцова!")]
+    again = await client.post(
+        "/playground/send",
+        data={
+            "csrf": _csrf(sent.text),
+            "body": "С днём рождения, Анна Образцова!",
+            "target": "user:111",
+        },
+    )
+    assert "Поздравление отправлено" in again.text
+    assert app.state.sender.messages[-1] == (111, "С днём рождения, Анна Образцова!")
+    refused = await client.post(
+        "/playground/send",
+        data={
+            "csrf": _csrf(again.text),
+            "body": "С днём рождения, Анна Образцова!",
+            "target": "user:999",
+        },
+    )
+    assert refused.status_code == 400
+    assert "уже нажал /start" in refused.text
+    assert len(app.state.sender.messages) == 2
+    blocked = await client.post(
+        "/playground/send",
+        data={
+            "csrf": _csrf(refused.text),
+            "body": "С днём рождения, Анна Образцова!",
+            "target": "user:222",
+        },
+    )
+    assert blocked.status_code == 400
+    assert "закрыт" in blocked.text
+    async with app.state.sessionmaker() as session:
+        cousin = await session.get(BotUser, 222)
+        assert cousin is not None
+        assert cousin.dm_available is False
+        row = await session.scalar(select(AuditLog).where(AuditLog.action == "greeting"))
+    assert row is not None
+
+    app.state.greeter = _ScriptedGreeter(fail=True)
+    page = await client.get("/playground")
+    failed = await client.post("/playground", data={"csrf": _csrf(page.text), "person_id": str(person_id)})
+    assert failed.status_code == 400
+    assert "Не получилось сгенерировать" in failed.text
+
+
+async def test_manual_reminder_includes_the_funny_line(app, client) -> None:
+    await _import_sample(app)
+    app.state.sender = MemorySender()
+    app.state.greeter = _ScriptedGreeter()
+    async with app.state.sessionmaker() as session:
+        today = local_now(utcnow(), "Europe/Minsk").date()
+        anna = await session.scalar(select(Person).where(Person.name == "Анна Образцова"))
+        for person in await session.scalars(select(Person)):
+            person.active = person.id == anna.id
+        anna.birth_month = today.month
+        anna.birth_day = today.day
+        await session.commit()
+    await _login(app, client)
+    page = await client.get("/settings")
+    sent = await client.post(
+        "/settings/send",
+        data={"csrf": _csrf(page.text), "chat_id": "-100500"},
+        follow_redirects=True,
+    )
+    assert "Напоминание отправлено" in sent.text
+    text = app.state.sender.messages[0][1]
+    assert text.startswith("Не забудьте поздравить следующих людей:")
+    assert text.endswith("Пусть торт будет больше планов на год.")
 
 
 async def test_settings_can_send_a_reminder_now(app, client) -> None:

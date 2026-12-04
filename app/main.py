@@ -16,6 +16,7 @@ from app.clock import utcnow
 from app.config import Settings
 from app.db import create_schema, make_engine, make_sessionmaker, transaction
 from app.delivery import MemorySender
+from app.greetings import make_greeter
 from app.reminders import run_reminder_tick
 from app.store import list_gaps, seed
 
@@ -71,6 +72,7 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
 
     app = FastAPI(title="Birthday Notifier", lifespan=lifespan)
     app.state.settings = settings
+    app.state.greeter = make_greeter(settings.openai_api_key, settings.openai_model)
     app.state.start_background = start_background
 
     @app.middleware("http")
@@ -106,7 +108,12 @@ async def _remind(app: FastAPI, stop: asyncio.Event) -> None:
     while not stop.is_set():
         try:
             async with transaction(app.state.sessionmaker) as session:
-                await run_reminder_tick(session, now=utcnow(), sender=app.state.sender)
+                await run_reminder_tick(
+                    session,
+                    now=utcnow(),
+                    sender=app.state.sender,
+                    greeter=app.state.greeter,
+                )
         except Exception as exc:
             log.error("reminder tick failed: %s", type(exc).__name__)
         try:

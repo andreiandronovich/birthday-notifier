@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -10,15 +11,20 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.calendar import age_looks_wrong, local_now, next_occasion, parse_hhmm, valid_birth
+from app.access import broadcast_chat_ids, broadcast_user_ids
+from app.calendar import age_for_message, age_looks_wrong, local_now, next_occasion, parse_hhmm, valid_birth
 from app.clock import as_utc, utcnow
 from app.db import transaction
+from app.delivery import RecipientBlocked
 from app.importer import PersonDraft, parse_document
-from app.models import Person, SentReminder
+from app.greetings import GreetingSubject
+from app.models import BotUser, Person, SentReminder
 from app.security import csrf_ok, read_session, session_payload
 from app.store import (
     add_allow_user,
     add_chat,
+    allowed_chat_id_set,
+    allowed_user_ids,
     apply_replace,
     apply_upsert,
     audit,
@@ -55,6 +61,7 @@ from app.texts import format_day_month
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+log = logging.getLogger("birthday.admin")
 FLASH = {
     "saved": "Сохранено.",
     "sent_now": "Напоминание отправлено.",
@@ -610,6 +617,7 @@ async def settings_send_now(request: Request) -> Response:
             chat_id=chat_id,
             now=utcnow(),
             sender=request.app.state.sender,
+            greeter=request.app.state.greeter,
         )
         if result.status == "sent":
             await audit(session, admin.user_id, "reminder_now", {"chat_id": chat_id, "people": result.people})
@@ -724,6 +732,108 @@ async def broadcast_send(request: Request) -> Response:
     return _redirect("/broadcast", "sent")
 
 
+@router.get("/playground", response_class=HTMLResponse)
+async def playground_page(request: Request) -> Response:
+    admin = await _admin(request)
+    if isinstance(admin, RedirectResponse):
+        return admin
+    return _page(request, "playground.html", await _playground_context(request, admin))
+
+
+@router.post("/playground")
+async def playground_generate(request: Request) -> Response:
+    parsed = await _form_admin(request)
+    if not isinstance(parsed, tuple):
+        return parsed
+    admin, data = parsed
+    person_id = _person_id(data.get("person_id"))
+    context = await _playground_context(request, admin, person_id=person_id)
+    if person_id is None:
+        context["error"] = "Выберите человека."
+        return _page(request, "playground.html", context, status_code=400)
+    async with request.app.state.sessionmaker() as session:
+        person = await session.get(Person, person_id)
+        settings_row = await get_settings(session)
+    if person is None or settings_row is None:
+        context["error"] = "Этого человека нет в списке."
+        return _page(request, "playground.html", context, status_code=400)
+    greeter = request.app.state.greeter
+    if greeter is None:
+        context["error"] = "Задайте OPENAI_API_KEY в переменных сервиса. Без ключа напоминания уходят как раньше."
+        return _page(request, "playground.html", context, status_code=400)
+    today = local_now(utcnow(), settings_row.timezone).date()
+    occasion = next_occasion(today, person.birth_month, person.birth_day)
+    subject = GreetingSubject(
+        name=person.name,
+        relation=person.relation,
+        day=person.birth_day,
+        month=person.birth_month,
+        age=age_for_message(occasion, person.birth_year, settings_row.include_age),
+        days_until=(occasion - today).days,
+    )
+    try:
+        context["body"] = await greeter.greeting(subject)
+    except Exception as exc:
+        log.error("playground greeting failed: %s", type(exc).__name__)
+        context["error"] = "Не получилось сгенерировать. Попробуйте ещё раз."
+        return _page(request, "playground.html", context, status_code=400)
+    return _page(request, "playground.html", context)
+
+
+@router.post("/playground/send")
+async def playground_send(request: Request) -> Response:
+    parsed = await _form_admin(request)
+    if not isinstance(parsed, tuple):
+        return parsed
+    admin, data = parsed
+    body = str(data.get("body") or "").strip()
+    person_id = _person_id(data.get("person_id"))
+    context = await _playground_context(request, admin, person_id=person_id, body=body)
+    if not body:
+        context["error"] = "Текст пустой."
+        return _page(request, "playground.html", context, status_code=400)
+    if len(body) > 4096:
+        context["error"] = "Текст длиннее 4096 символов."
+        return _page(request, "playground.html", context, status_code=400)
+    destination = _destination(str(data.get("target") or ""))
+    if destination is None:
+        context["error"] = "Выберите чат или человека."
+        return _page(request, "playground.html", context, status_code=400)
+    kind, target = destination
+    async with transaction(request.app.state.sessionmaker) as session:
+        if kind == "chat":
+            chats = broadcast_chat_ids([target], await allowed_chat_id_set(session))
+            users: list[int] = []
+        else:
+            chats = []
+            started = {
+                user.telegram_user_id
+                for user in await list_bot_users(session)
+                if user.dm_available
+            }
+            users = broadcast_user_ids([target], await allowed_user_ids(session), started)
+        chosen = [*chats, *users]
+        if not chosen:
+            context["error"] = "Выберите чат из списка или человека, который уже нажал /start."
+            return _page(request, "playground.html", context, status_code=400)
+        chat_id = chosen[0]
+        try:
+            await request.app.state.sender.send_message(chat_id, body)
+        except RecipientBlocked:
+            bot_user = await session.get(BotUser, chat_id)
+            if bot_user is not None:
+                bot_user.dm_available = False
+            context["error"] = "Этот человек не может получить сообщение: бот для него закрыт."
+            return _page(request, "playground.html", context, status_code=400)
+        except Exception as exc:
+            log.error("playground send failed: %s", type(exc).__name__)
+            context["error"] = "Не получилось отправить. Проверьте, что бот всё ещё в этом чате."
+            return _page(request, "playground.html", context, status_code=400)
+        await audit(session, admin.user_id, "greeting", {"chat_id": chat_id})
+    context["notice"] = "Поздравление отправлено."
+    return _page(request, "playground.html", context)
+
+
 @router.get("/access", response_class=HTMLResponse)
 async def access_page(request: Request) -> Response:
     admin = await _admin(request)
@@ -827,6 +937,52 @@ def _many(data: dict, key: str) -> list:
     if isinstance(value, list):
         return value
     return [value]
+
+
+def _person_id(value: object) -> int | None:
+    text = str(value or "").strip()
+    if not text.isdigit():
+        return None
+    return int(text)
+
+
+def _destination(value: str) -> tuple[str, int] | None:
+    kind, sep, raw = value.partition(":")
+    if sep != ":" or kind not in {"chat", "user"} or not raw.lstrip("-").isdigit():
+        return None
+    return kind, int(raw)
+
+
+async def _playground_context(
+    request: Request,
+    admin: Admin,
+    *,
+    person_id: int | None = None,
+    body: str = "",
+    error: str = "",
+    notice: str = "",
+) -> dict:
+    async with request.app.state.sessionmaker() as session:
+        people = await list_people(session)
+        chats = await list_chats(session)
+        allowed = {user.telegram_user_id for user in await list_allow_users(session)}
+        users = [
+            user
+            for user in await list_bot_users(session)
+            if user.telegram_user_id in allowed and user.dm_available
+        ]
+    return {
+        "title": "Playground",
+        "admin": admin,
+        "people": people,
+        "chats": chats,
+        "users": users,
+        "person_id": person_id,
+        "body": body,
+        "error": error,
+        "notice": notice,
+        "configured": request.app.state.greeter is not None,
+    }
 
 
 def _minutes(value: str) -> int:
